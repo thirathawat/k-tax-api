@@ -1,0 +1,6 @@
+/k-tax-api
+/coverage.out
+
+/.env
+/.env.*
+!/.env.example
