@@ -1,0 +1,337 @@
+openapi: 3.1.0
+info:
+  title: K-Tax API
+  version: '1.0.0'
+  description: |
+    Calculate personal income tax for tax year 2567 (2024). Send unsigned decimal
+    amounts in baht with at most two fractional digits and no exponent. Responses
+    use two decimal places. Withholding (wht) cannot exceed totalIncome.
+    POST requires one Content-Type and an uncompressed body of at most 1 MiB
+    including multipart framing. JSON keys are case-sensitive and must be unique.
+    Calculation endpoints ignore preconditions.
+
+    All responses carry Cache-Control: no-store. HEAD returns headers only.
+    Unknown paths return 404. Unsupported methods return 405 with Allow set to
+    POST for calculations and settings or GET, HEAD for health checks.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local development
+paths:
+  /tax/calculations:
+    post:
+      operationId: calculateTax
+      summary: Calculate tax for one filing
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Filing'}}}
+      responses:
+        '200':
+          description: Balance after withholding and tax by bracket before withholding.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Calculation'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '408': {$ref: '#/components/responses/Timeout'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedJSON'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /tax/calculations/upload-csv:
+    post:
+      operationId: calculateTaxBatch
+      summary: Calculate tax for a CSV batch
+      description: |
+        Send exactly one form-data part named taxFile with filename "taxes.csv".
+        Use a valid multipart boundary. Asterisks in the multipart Content-Type
+        or part Content-Disposition are invalid.
+        Use the header totalIncome,wht,donation in that order and supply at least
+        one complete row. CSV quoting and LF or CRLF line endings are accepted.
+        An empty field, blank line or invalid amount rejects the entire batch.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [taxFile]
+              properties: {taxFile: {type: string, format: binary}}
+      responses:
+        '200':
+          description: Results in input order, all using the same deduction settings.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/BatchResult'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '408': {$ref: '#/components/responses/Timeout'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedUpload'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /admin/deductions/personal:
+    parameters: &preconditions
+      - {$ref: '#/components/parameters/IfMatch'}
+      - {$ref: '#/components/parameters/IfNoneMatch'}
+    post:
+      operationId: setPersonalDeduction
+      summary: Set the personal deduction
+      security: [{basicAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties: {amount: {$ref: '#/components/schemas/PersonalAmount'}}
+      responses:
+        '200':
+          description: Updated personal deduction.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [personalDeduction]
+                properties: {personalDeduction: {$ref: '#/components/schemas/PersonalAmount'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '408': {$ref: '#/components/responses/Timeout'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedJSON'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /admin/deductions/k-receipt:
+    parameters: *preconditions
+    post:
+      operationId: setKReceiptLimit
+      summary: Set the K-Receipt deduction limit
+      security: [{basicAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties: {amount: {$ref: '#/components/schemas/KReceiptAmount'}}
+      responses:
+        '200':
+          description: Updated K-Receipt limit.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kReceipt]
+                properties: {kReceipt: {$ref: '#/components/schemas/KReceiptAmount'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '408': {$ref: '#/components/responses/Timeout'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedJSON'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /livez:
+    summary: Check that the process is running
+    parameters: *preconditions
+    get:
+      operationId: getLiveness
+      responses:
+        '200': {$ref: '#/components/responses/Healthy'}
+        '304': {$ref: '#/components/responses/NotModified'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    head:
+      operationId: headLiveness
+      responses:
+        '200': {$ref: '#/components/responses/Healthy'}
+        '304': {$ref: '#/components/responses/NotModified'}
+        '400': {$ref: '#/components/responses/HeadError', description: Invalid wildcard.}
+        '412': {$ref: '#/components/responses/HeadError', description: Precondition failed.}
+        '500': {$ref: '#/components/responses/HeadError', description: Internal server error.}
+  /readyz:
+    summary: Check that the process can read the deduction settings
+    description: The database check runs before the preconditions.
+    parameters: *preconditions
+    get:
+      operationId: getReadiness
+      responses:
+        '200': {$ref: '#/components/responses/Healthy'}
+        '304': {$ref: '#/components/responses/NotModified'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    head:
+      operationId: headReadiness
+      responses:
+        '200': {$ref: '#/components/responses/Healthy'}
+        '304': {$ref: '#/components/responses/NotModified'}
+        '400': {$ref: '#/components/responses/HeadError', description: Invalid wildcard.}
+        '412': {$ref: '#/components/responses/HeadError', description: Precondition failed.}
+        '500': {$ref: '#/components/responses/HeadError', description: Internal server error.}
+        '503': {$ref: '#/components/responses/HeadError', description: Settings unavailable.}
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: Send exactly one Authorization header.
+  parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Only a lone wildcard (*) matches. Explicit tags return 412.
+      schema: {type: string}
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: A lone wildcard (*) returns 304 for probes or 412 for updates. Tags never match.
+      schema: {type: string}
+  headers:
+    NoStore: {required: true, schema: {type: string, const: no-store}}
+    Identity:
+      description: Returned for unsupported content encodings.
+      schema: {type: string, const: identity}
+  responses:
+    Healthy:
+      description: The check passed. The body is empty.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+    NotModified:
+      description: The check passed with a matching If-None-Match wildcard.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+    HeadError:
+      description: The check failed. HEAD sends no problem body.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+    BadRequest:
+      description: Invalid input, repeated Content-Type or a wildcard mixed with other values.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Unauthorized:
+      description: Basic authentication failed.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        WWW-Authenticate:
+          required: true
+          schema: {type: string, const: 'Basic realm="K-Tax", charset="UTF-8"'}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Timeout:
+      description: The server timed out reading the request body.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    PreconditionFailed:
+      description: The precondition failed. No setting changed.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    TooLarge:
+      description: The request body exceeds 1 MiB (1048576 bytes).
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    UnsupportedJSON:
+      description: Check Accept for a media type error or Accept-Encoding for a coding error.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Accept: {schema: {type: string, const: application/json}}
+        Accept-Encoding: {$ref: '#/components/headers/Identity'}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    UnsupportedUpload:
+      description: Check Accept for a media type error or Accept-Encoding for a coding error.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+        Accept: {schema: {type: string, const: multipart/form-data}}
+        Accept-Encoding: {$ref: '#/components/headers/Identity'}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    InternalError:
+      description: Internal server error.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Unavailable:
+      description: The service could not read or update the deduction settings.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+  schemas:
+    Amount: {type: number, minimum: 0, maximum: 92233720368547758.07, multipleOf: 0.01}
+    PersonalAmount: {$ref: '#/components/schemas/Amount', exclusiveMinimum: 10000, maximum: 100000}
+    KReceiptAmount: {$ref: '#/components/schemas/Amount', exclusiveMinimum: 0, maximum: 100000}
+    Filing:
+      type: object
+      additionalProperties: false
+      required: [totalIncome, wht, allowances]
+      properties:
+        totalIncome: {$ref: '#/components/schemas/Amount'}
+        wht: {$ref: '#/components/schemas/Amount'}
+        allowances:
+          type: array
+          description: |
+            Use [] for none. K-Tax sums each type before applying the donation
+            cap of 100000 baht or the configured K-Receipt limit.
+          items:
+            type: object
+            additionalProperties: false
+            required: [allowanceType, amount]
+            properties:
+              allowanceType: {type: string, enum: [donation, k-receipt]}
+              amount: {$ref: '#/components/schemas/Amount'}
+    Balance:
+      type: object
+      required: [tax]
+      properties:
+        tax: {$ref: '#/components/schemas/Amount'}
+        taxRefund:
+          $ref: '#/components/schemas/Amount'
+          description: Present only when withholding exceeds the tax charged.
+          exclusiveMinimum: 0
+      if: {required: [taxRefund]}
+      then: {properties: {tax: {const: 0}}}
+    Calculation:
+      allOf: [{$ref: '#/components/schemas/Balance'}]
+      unevaluatedProperties: false
+      required: [taxLevel]
+      properties:
+        taxLevel:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: Brackets in ascending order at 0%, 10%, 15%, 20% and 35%.
+          items:
+            type: object
+            additionalProperties: false
+            required: [level, tax]
+            properties:
+              level: {type: string}
+              tax: {$ref: '#/components/schemas/Amount'}
+          allOf:
+            - prefixItems:
+                - properties: {level: {const: '0-150,000'}}
+                - properties: {level: {const: '150,001-500,000'}}
+                - properties: {level: {const: '500,001-1,000,000'}}
+                - properties: {level: {const: '1,000,001-2,000,000'}}
+                - properties: {level: {const: "2,000,001 \u0e02\u0e36\u0e49\u0e19\u0e44\u0e1b"}}
+    BatchResult:
+      type: object
+      additionalProperties: false
+      required: [taxes]
+      properties:
+        taxes:
+          type: array
+          minItems: 1
+          items:
+            allOf: [{$ref: '#/components/schemas/Balance'}]
+            unevaluatedProperties: false
+            required: [totalIncome]
+            properties: {totalIncome: {$ref: '#/components/schemas/Amount'}}
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [status, title]
+      properties:
+        status: {type: integer, enum: [400, 401, 404, 405, 408, 412, 413, 415, 500, 503]}
+        title:
+          type: string
+          description: HTTP reason phrase. Status 413 uses "Content Too Large".
