@@ -1,0 +1,41 @@
+name: Bug report
+description: Report unexpected behavior in K-Tax API.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue will be public. [Report security concerns privately][form].
+
+        [form]: https://github.com/thirathawat/k-tax-api/security/advisories/new
+
+        Use fictional filings. Omit real taxpayer data, credentials, tokens,
+        authorization headers and database URLs.
+  - type: input
+    id: revision
+    attributes:
+      label: Commit or version
+      description: Which revision did you run, if known?
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: |
+        For API requests, include the method, path and a minimal example with
+        fictional data. For calculations, note any changes to the default
+        deduction settings.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: For a tax or refund amount, show how you calculated it.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the HTTP status or amount, if applicable.
+    validations:
+      required: true
