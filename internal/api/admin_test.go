@@ -87,14 +87,18 @@ func TestCalculationAfterUpdate(t *testing.T) {
 		before, after     json.Number
 	}{
 		{
-			path:  personalPath,
-			body:  `{"totalIncome":500000,"wht":0,"allowances":[]}`,
-			field: "tax", before: "29000.00", after: "28000.00",
+			path:   personalPath,
+			body:   `{"totalIncome":500000,"wht":0,"allowances":[]}`,
+			field:  "tax",
+			before: "29000.00",
+			after:  "28000.00",
 		},
 		{
-			path:  receiptPath,
-			body:  `{"totalIncome":500000,"wht":15000,"allowances":[{"allowanceType":"donation","amount":100000},{"allowanceType":"k-receipt","amount":200000}]}`,
-			field: "taxRefund", before: "1000.00", after: "3000.00",
+			path:   receiptPath,
+			body:   `{"totalIncome":500000,"wht":15000,"allowances":[{"allowanceType":"donation","amount":100000},{"allowanceType":"k-receipt","amount":200000}]}`,
+			field:  "taxRefund",
+			before: "1000.00",
+			after:  "3000.00",
 		},
 	}
 	for _, test := range tests {

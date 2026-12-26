@@ -32,7 +32,9 @@ func TestUploadCSV(t *testing.T) {
 		want      []any
 	}{
 		{
-			name: "example", csv: string(example), policy: tax.DefaultDeductions(),
+			name:   "example",
+			csv:    string(example),
+			policy: tax.DefaultDeductions(),
 			want: []any{
 				map[string]any{"totalIncome": json.Number("500000.00"), "tax": json.Number("29000.00")},
 				map[string]any{"totalIncome": json.Number("600000.00"), "tax": json.Number("0.00"), "taxRefund": json.Number("2000.00")},
@@ -40,7 +42,8 @@ func TestUploadCSV(t *testing.T) {
 			},
 		},
 		{
-			name: "quoted with updated policy", csv: "totalIncome,wht,donation\r\n\"500000.05\",0,0",
+			name:   "quoted with updated policy",
+			csv:    "totalIncome,wht,donation\r\n\"500000.05\",0,0",
 			policy: tax.Deductions{Personal: 70000 * tax.Baht},
 			want:   []any{map[string]any{"totalIncome": json.Number("500000.05"), "tax": json.Number("28000.01")}},
 		},
